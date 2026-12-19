@@ -206,7 +206,11 @@ export default function TimelinePage() {
                       className="rounded border border-[var(--border-strong)] bg-[var(--surface)] px-2 py-1 font-mono text-xs text-[var(--ink)]"
                     >
                       {selectedDoc.versions.map((v) => (
-                        <option key={v.id} value={v.version_label}>
+                        <option
+                          key={v.id}
+                          value={v.version_label}
+                          disabled={v.version_label === toVer}
+                        >
                           {v.version_label} ({v.valid_from})
                         </option>
                       ))}
@@ -225,7 +229,11 @@ export default function TimelinePage() {
                       className="rounded border border-[var(--border-strong)] bg-[var(--surface)] px-2 py-1 font-mono text-xs text-[var(--ink)]"
                     >
                       {selectedDoc.versions.map((v) => (
-                        <option key={v.id} value={v.version_label}>
+                        <option
+                          key={v.id}
+                          value={v.version_label}
+                          disabled={v.version_label === fromVer}
+                        >
                           {v.version_label} ({v.valid_from})
                         </option>
                       ))}

@@ -19,6 +19,7 @@ from temporag.temporal import (
     date_in_half_open_range,
     extract_temporal_anchor,
     ranges_overlap,
+    strip_temporal_tokens,
 )
 from temporag.webhook import WebhookValidationError, compute_signature, validate_webhook_url
 
@@ -321,3 +322,103 @@ def test_api_end_to_end_flows(tmp_path: Path) -> None:
     audit = client.get("/api/audit", headers=headers)
     assert audit.status_code == 200
     assert len(audit.json()["events"]) >= 4
+
+
+def test_strip_temporal_tokens_and_scrubber_override() -> None:
+    cleaned = strip_temporal_tokens("Compare 2024 vs 2026 hardware warranty and API rate cap?")
+    assert "2024" not in cleaned
+    assert "2026" not in cleaned
+    assert "compare" not in cleaned.lower()
+    assert "hardware warranty" in cleaned.lower()
+
+    today = date(2026, 12, 19)
+    overridden = extract_temporal_anchor(
+        "What SLA applied in March 2025?",
+        scrubber_date=date(2026, 12, 19),
+        today=today,
+    )
+    assert overridden.as_of_date == date(2025, 3, 15)
+    assert overridden.scrubber_overridden is True
+
+    pinned = extract_temporal_anchor(
+        "What SLA applied in March 2025?",
+        scrubber_date=date(2026, 12, 19),
+        today=today,
+        ignore_text_anchor=True,
+    )
+    assert pinned.as_of_date == date(2026, 12, 19)
+    assert pinned.scrubber_overridden is False
+    assert pinned.source == "scrubber"
+
+
+def test_known_at_alpha_superseded_and_diff_guards(tmp_path: Path) -> None:
+    client = _make_test_client(tmp_path)
+    headers = {"X-Workspace-Id": "pytest-ws-audit"}
+
+    # Transaction-time filter excludes versions recorded after 2025-06-01
+    q_hist = client.post(
+        "/api/query",
+        headers=headers,
+        json={
+            "question": "What is our enterprise SLA uptime guarantee?",
+            "as_of_date": "2026-12-19",
+            "known_at": "2025-06-01T00:00:00Z",
+            "compare_naive": False,
+        },
+    )
+    assert q_hist.status_code == 200
+    assert all(c["recorded_at"] <= "2025-06-01T00:00:00+00:00" for c in q_hist.json()["active_chunks"])
+
+    # In 2024, future chunks must have recency_decay == 0.0 and superseded list sorted strictly by cosine_sim
+    q_2024 = client.post(
+        "/api/query",
+        headers=headers,
+        json={
+            "question": "hardware warranty and API rate cap",
+            "as_of_date": "2024-06-15",
+            "compare_naive": False,
+        },
+    )
+    assert q_2024.status_code == 200
+    suppressed = q_2024.json()["suppressed_chunks"]
+    assert suppressed
+    cos_vals = [c["cosine_sim"] for c in suppressed]
+    assert cos_vals == sorted(cos_vals, reverse=True)
+    for c in suppressed:
+        if c["valid_from"] > "2024-06-15":
+            assert c["recency_decay"] == 0.0
+
+    # Changing alpha and half_life_days updates combined_score deterministically
+    q_a = client.post(
+        "/api/query",
+        headers=headers,
+        json={
+            "question": "enterprise SLA uptime",
+            "as_of_date": "2026-12-19",
+            "alpha": 0.95,
+            "half_life_days": 730,
+            "compare_naive": False,
+        },
+    ).json()
+    q_b = client.post(
+        "/api/query",
+        headers=headers,
+        json={
+            "question": "enterprise SLA uptime",
+            "as_of_date": "2026-12-19",
+            "alpha": 0.50,
+            "half_life_days": 90,
+            "compare_naive": False,
+        },
+    ).json()
+    assert q_a["active_chunks"][0]["combined_score"] != q_b["active_chunks"][0]["combined_score"]
+    assert "$workspace_id" in q_a["sql_preview"]
+    assert "pytest-ws-audit" not in q_a["sql_preview"]
+
+    # Self-diff returns 400
+    same_diff = client.post(
+        "/api/diff",
+        headers=headers,
+        json={"doc_slug": "api-limits-warranty", "from_version": "v2", "to_version": "v2"},
+    )
+    assert same_diff.status_code == 400

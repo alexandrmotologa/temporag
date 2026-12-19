@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   CheckCircle,
   DownloadSimple,
@@ -12,7 +12,7 @@ import {
 import { DateScrubber } from "@/components/DateScrubber";
 import { SupersededPanel } from "@/components/SupersededPanel";
 import { ClauseDiffViewer } from "@/components/ClauseDiffViewer";
-import { runQuery } from "@/lib/api";
+import { fetchHealth, runQuery } from "@/lib/api";
 import { exportQueryAuditCsv } from "@/lib/export";
 import type { QueryResponse } from "@/lib/types";
 
@@ -36,21 +36,30 @@ const EXAMPLE_QUERIES = [
 ];
 
 export default function HomePage() {
+  const initialToday = new Date().toISOString().slice(0, 10);
   const [question, setQuestion] = useState(EXAMPLE_QUERIES[0].text);
-  const [asOfDate, setAsOfDate] = useState("2026-12-19");
+  const [asOfDate, setAsOfDate] = useState(initialToday);
   const [compareNaive, setCompareNaive] = useState(true);
   const [alpha, setAlpha] = useState(0.8);
   const [halfLifeDays, setHalfLifeDays] = useState(365);
   const [knownAt, setKnownAt] = useState("");
+  const [storageBackend, setStorageBackend] = useState<string>("");
   const [result, setResult] = useState<QueryResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showSql, setShowSql] = useState(false);
+  const mountedRef = useRef(false);
 
   const executeQuery = useCallback(
-    async (opts?: { overrideQuestion?: string; overrideDate?: string }) => {
+    async (opts?: {
+      overrideQuestion?: string;
+      overrideDate?: string;
+      ignoreTextAnchor?: boolean;
+      overrideKnownAt?: string;
+    }) => {
       const q = (opts?.overrideQuestion ?? question).trim();
       const targetDate = opts?.overrideDate ?? asOfDate;
+      const effectiveKnownAt = opts?.overrideKnownAt !== undefined ? opts.overrideKnownAt : knownAt;
       if (q.length < 2) {
         setError("Enter at least 2 characters to search the bi-temporal archive.");
         return;
@@ -62,10 +71,11 @@ export default function HomePage() {
         const res = await runQuery({
           question: q,
           as_of_date: targetDate,
+          ignore_text_anchor: opts?.ignoreTextAnchor ?? false,
           compare_naive: compareNaive,
           alpha,
           half_life_days: halfLifeDays,
-          known_at: knownAt.trim() ? new Date(knownAt).toISOString() : null,
+          known_at: effectiveKnownAt.trim() ? new Date(effectiveKnownAt).toISOString() : null,
         });
         setResult(res);
       } catch (err) {
@@ -78,13 +88,38 @@ export default function HomePage() {
   );
 
   useEffect(() => {
-    void executeQuery({
-      overrideQuestion: EXAMPLE_QUERIES[0].text,
-      overrideDate: "2026-12-19",
-    });
+    fetchHealth()
+      .then((h) => {
+        setStorageBackend(h.storage_backend);
+        if (/^\d{4}-\d{2}-\d{2}$/.test(h.today)) {
+          setAsOfDate(h.today);
+          void executeQuery({
+            overrideQuestion: EXAMPLE_QUERIES[0].text,
+            overrideDate: h.today,
+          });
+          return;
+        }
+        void executeQuery({ overrideQuestion: EXAMPLE_QUERIES[0].text });
+      })
+      .catch(() => {
+        void executeQuery({ overrideQuestion: EXAMPLE_QUERIES[0].text });
+      });
     // Initial archival load only
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Re-run query automatically (debounced) when scoring/comparison controls change
+  useEffect(() => {
+    if (!mountedRef.current) {
+      mountedRef.current = true;
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      void executeQuery();
+    }, 220);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [compareNaive, alpha, halfLifeDays, knownAt]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -211,6 +246,18 @@ export default function HomePage() {
               className="rounded border border-[var(--border)] bg-[var(--paper)] px-1.5 py-0.5 font-mono text-xs text-[var(--ink)]"
             />
           </label>
+          {knownAt && (
+            <button
+              type="button"
+              onClick={() => {
+                setKnownAt("");
+                void executeQuery({ overrideKnownAt: "" });
+              }}
+              className="no-wrap-control cursor-pointer rounded border border-[var(--border)] bg-[var(--paper-subtle)] px-2 py-0.5 font-mono text-[11px] text-[var(--ink-muted)] hover:text-[var(--ink)]"
+            >
+              Clear
+            </button>
+          )}
         </div>
       </form>
 
@@ -219,8 +266,40 @@ export default function HomePage() {
         value={asOfDate}
         disabled={loading}
         onChange={setAsOfDate}
-        onCommit={(nextDate) => void executeQuery({ overrideDate: nextDate })}
+        onCommit={(nextDate) =>
+          void executeQuery({ overrideDate: nextDate, ignoreTextAnchor: true })
+        }
       />
+
+      {result && result.anchor.scrubber_overridden && (
+        <div
+          role="status"
+          className="no-print flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--violet-border)] bg-[var(--violet-soft)]/70 px-4 py-2.5 text-xs text-[var(--ink)]"
+        >
+          <span>
+            Date anchor in question (<strong className="font-mono">{result.as_of_date}</strong>)
+            overrode scrubber date (<strong className="font-mono">{asOfDate}</strong>).
+          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setAsOfDate(result.as_of_date)}
+              className="no-wrap-control cursor-pointer rounded border border-[var(--violet-border)] bg-[var(--surface)] px-2.5 py-1 font-medium text-[var(--violet)]"
+            >
+              Sync scrubber
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                void executeQuery({ overrideDate: asOfDate, ignoreTextAnchor: true })
+              }
+              className="no-wrap-control cursor-pointer rounded bg-[var(--violet)] px-2.5 py-1 font-medium text-white"
+            >
+              Use scrubber date
+            </button>
+          </div>
+        </div>
+      )}
 
       {error && (
         <div
@@ -254,6 +333,9 @@ export default function HomePage() {
                   naive leaks: {result.naive_stale_leaks}/{result.naive_chunks.length}
                 </span>
               )}
+              <span className="no-wrap-control rounded border border-[var(--border)] bg-[var(--paper-subtle)] px-2 py-0.5 font-mono text-[11px] tabular-nums text-[var(--ink-muted)]">
+                {storageBackend || "db"} · {result.workspace_id}
+              </span>
             </div>
 
             <div className="no-print flex flex-wrap items-center gap-2">

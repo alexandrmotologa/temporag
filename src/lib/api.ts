@@ -67,6 +67,7 @@ export function fetchTimeline(): Promise<TimelineResponse> {
 export function runQuery(payload: {
   question: string;
   as_of_date?: string | null;
+  ignore_text_anchor?: boolean;
   compare_naive: boolean;
   compare_date_a?: string | null;
   compare_date_b?: string | null;

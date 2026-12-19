@@ -1,6 +1,6 @@
 -- temporag isolated schema for Supabase Postgres (testeazycode-apps)
 -- Enforces bi-temporal daterange exclusion via btree_gist, pgvector HNSW search,
--- fail-closed Row-Level Security (RLS), and zero SECURITY DEFINER functions.
+-- strict workspace-scoped fail-closed Row-Level Security (RLS), and zero SECURITY DEFINER functions.
 
 CREATE EXTENSION IF NOT EXISTS vector WITH SCHEMA extensions;
 CREATE EXTENSION IF NOT EXISTS btree_gist WITH SCHEMA extensions;
@@ -51,7 +51,6 @@ CREATE TABLE IF NOT EXISTS public.temporag_versions (
   UNIQUE (workspace_id, doc_slug, version_number)
 );
 
--- Enforce non-overlapping valid_period intervals per workspace and policy family
 DO $$
 BEGIN
   IF NOT EXISTS (
@@ -148,7 +147,7 @@ GRANT SELECT, INSERT, DELETE ON public.temporag_audit_log TO anon, authenticated
 GRANT USAGE, SELECT ON SEQUENCE public.temporag_audit_log_id_seq TO anon, authenticated;
 GRANT SELECT, INSERT, UPDATE ON public.temporag_rate_limits TO anon, authenticated;
 
--- Fail-closed RLS policies (unset app.workspace_id returns 0 rows)
+-- Strict workspace-scoped fail-closed RLS policies (no cross-workspace reads)
 DROP POLICY IF EXISTS temporag_workspaces_select ON public.temporag_workspaces;
 CREATE POLICY temporag_workspaces_select ON public.temporag_workspaces
   FOR SELECT TO anon, authenticated
@@ -168,17 +167,12 @@ CREATE POLICY temporag_workspaces_update ON public.temporag_workspaces
 DROP POLICY IF EXISTS temporag_documents_select ON public.temporag_documents;
 CREATE POLICY temporag_documents_select ON public.temporag_documents
   FOR SELECT TO anon, authenticated
-  USING (
-    is_seeded = true
-    OR workspace_id = (SELECT NULLIF(current_setting('app.workspace_id', true), ''))
-  );
+  USING (workspace_id = (SELECT NULLIF(current_setting('app.workspace_id', true), '')));
 
 DROP POLICY IF EXISTS temporag_documents_insert ON public.temporag_documents;
 CREATE POLICY temporag_documents_insert ON public.temporag_documents
   FOR INSERT TO anon, authenticated
-  WITH CHECK (
-    workspace_id = (SELECT NULLIF(current_setting('app.workspace_id', true), ''))
-  );
+  WITH CHECK (workspace_id = (SELECT NULLIF(current_setting('app.workspace_id', true), '')));
 
 DROP POLICY IF EXISTS temporag_documents_delete ON public.temporag_documents;
 CREATE POLICY temporag_documents_delete ON public.temporag_documents
@@ -191,17 +185,12 @@ CREATE POLICY temporag_documents_delete ON public.temporag_documents
 DROP POLICY IF EXISTS temporag_versions_select ON public.temporag_versions;
 CREATE POLICY temporag_versions_select ON public.temporag_versions
   FOR SELECT TO anon, authenticated
-  USING (
-    is_seeded = true
-    OR workspace_id = (SELECT NULLIF(current_setting('app.workspace_id', true), ''))
-  );
+  USING (workspace_id = (SELECT NULLIF(current_setting('app.workspace_id', true), '')));
 
 DROP POLICY IF EXISTS temporag_versions_insert ON public.temporag_versions;
 CREATE POLICY temporag_versions_insert ON public.temporag_versions
   FOR INSERT TO anon, authenticated
-  WITH CHECK (
-    workspace_id = (SELECT NULLIF(current_setting('app.workspace_id', true), ''))
-  );
+  WITH CHECK (workspace_id = (SELECT NULLIF(current_setting('app.workspace_id', true), '')));
 
 DROP POLICY IF EXISTS temporag_versions_update ON public.temporag_versions;
 CREATE POLICY temporag_versions_update ON public.temporag_versions
@@ -220,17 +209,12 @@ CREATE POLICY temporag_versions_delete ON public.temporag_versions
 DROP POLICY IF EXISTS temporag_chunks_select ON public.temporag_chunks;
 CREATE POLICY temporag_chunks_select ON public.temporag_chunks
   FOR SELECT TO anon, authenticated
-  USING (
-    is_seeded = true
-    OR workspace_id = (SELECT NULLIF(current_setting('app.workspace_id', true), ''))
-  );
+  USING (workspace_id = (SELECT NULLIF(current_setting('app.workspace_id', true), '')));
 
 DROP POLICY IF EXISTS temporag_chunks_insert ON public.temporag_chunks;
 CREATE POLICY temporag_chunks_insert ON public.temporag_chunks
   FOR INSERT TO anon, authenticated
-  WITH CHECK (
-    workspace_id = (SELECT NULLIF(current_setting('app.workspace_id', true), ''))
-  );
+  WITH CHECK (workspace_id = (SELECT NULLIF(current_setting('app.workspace_id', true), '')));
 
 DROP POLICY IF EXISTS temporag_chunks_update ON public.temporag_chunks;
 CREATE POLICY temporag_chunks_update ON public.temporag_chunks
@@ -282,7 +266,8 @@ BEGIN
 END;
 $$;
 
--- RPC 2: Bi-temporal pgvector search with recency decay scoring
+-- RPC 2: Bi-temporal pgvector HNSW candidate pool + recency decay re-ranking
+-- Naive and superseded modes rank strictly by cosine similarity (no future-date decay bias).
 CREATE OR REPLACE FUNCTION public.temporag_search_chunks(
   p_workspace_id text,
   p_query_embedding extensions.vector(384),
@@ -320,46 +305,92 @@ DECLARE
   v_alpha double precision := LEAST(GREATEST(p_alpha, 0.50), 0.99);
   v_half_life integer := GREATEST(p_half_life_days, 1);
   v_limit integer := LEAST(GREATEST(p_limit, 1), 30);
+  v_pool integer := LEAST(GREATEST(p_limit * 8, 60), 250);
   v_lambda double precision := ln(2.0) / v_half_life::double precision;
 BEGIN
   PERFORM set_config('app.workspace_id', p_workspace_id, true);
 
   RETURN QUERY
-  SELECT
-    c.id AS chunk_id,
-    c.version_id,
-    c.doc_slug,
-    c.doc_title,
-    c.category,
-    c.version_number,
-    c.version_label,
-    c.section_heading,
-    c.content,
-    c.valid_from,
-    c.valid_to,
-    c.recorded_at,
-    (c.valid_period @> p_as_of_date) AS is_active_on_date,
-    GREATEST(0.0, LEAST(1.0, (1.0 - (c.embedding <=> p_query_embedding))::double precision)) AS cosine_sim,
-    exp(-v_lambda * GREATEST(0, (p_as_of_date - c.valid_from)))::double precision AS recency_decay,
-    GREATEST(0, (p_as_of_date - c.valid_from))::integer AS age_days,
-    CASE
-      WHEN p_mode = 'naive' THEN
-        GREATEST(0.0, LEAST(1.0, (1.0 - (c.embedding <=> p_query_embedding))::double precision))
-      ELSE
-        (
-          v_alpha * GREATEST(0.0, LEAST(1.0, (1.0 - (c.embedding <=> p_query_embedding))::double precision))
-          + (1.0 - v_alpha) * exp(-v_lambda * GREATEST(0, (p_as_of_date - c.valid_from)))
+  WITH hnsw_candidates AS (
+    SELECT
+      c.id,
+      c.version_id,
+      c.doc_slug,
+      c.doc_title,
+      c.category,
+      c.version_number,
+      c.version_label,
+      c.section_heading,
+      c.content,
+      c.valid_from,
+      c.valid_to,
+      c.recorded_at,
+      c.chunk_index,
+      (c.valid_period @> p_as_of_date) AS active_flag,
+      GREATEST(0.0, LEAST(1.0, (1.0 - (c.embedding <=> p_query_embedding))::double precision)) AS cos_val,
+      (c.embedding <=> p_query_embedding) AS vec_dist
+    FROM public.temporag_chunks c
+    WHERE c.workspace_id = p_workspace_id
+      AND (p_known_at IS NULL OR c.recorded_at <= p_known_at)
+      AND (
+        (p_mode = 'temporal' AND c.valid_period @> p_as_of_date)
+        OR (p_mode = 'superseded' AND NOT (c.valid_period @> p_as_of_date))
+        OR (p_mode = 'naive')
+      )
+    ORDER BY vec_dist ASC
+    LIMIT v_pool
+  ),
+  scored AS (
+    SELECT
+      h.id,
+      h.version_id,
+      h.doc_slug,
+      h.doc_title,
+      h.category,
+      h.version_number,
+      h.version_label,
+      h.section_heading,
+      h.content,
+      h.valid_from,
+      h.valid_to,
+      h.recorded_at,
+      h.chunk_index,
+      h.active_flag,
+      h.cos_val,
+      CASE
+        WHEN h.valid_from > p_as_of_date THEN 0.0::double precision
+        ELSE exp(-v_lambda * GREATEST(0, (p_as_of_date - h.valid_from)))::double precision
+      END AS decay_val,
+      GREATEST(0, (p_as_of_date - h.valid_from))::integer AS age_val,
+      CASE
+        WHEN p_mode IN ('naive', 'superseded') THEN h.cos_val
+        ELSE (
+          v_alpha * h.cos_val
+          + (1.0 - v_alpha) * exp(-v_lambda * GREATEST(0, (p_as_of_date - h.valid_from)))
         )::double precision
-    END AS combined_score
-  FROM public.temporag_chunks c
-  WHERE c.workspace_id = p_workspace_id
-    AND (p_known_at IS NULL OR c.recorded_at <= p_known_at)
-    AND (
-      (p_mode = 'temporal' AND c.valid_period @> p_as_of_date)
-      OR (p_mode = 'superseded' AND NOT (c.valid_period @> p_as_of_date))
-      OR (p_mode = 'naive')
-    )
-  ORDER BY combined_score DESC, c.valid_from DESC, c.chunk_index ASC
+      END AS score_val
+    FROM hnsw_candidates h
+  )
+  SELECT
+    s.id,
+    s.version_id,
+    s.doc_slug,
+    s.doc_title,
+    s.category,
+    s.version_number,
+    s.version_label,
+    s.section_heading,
+    s.content,
+    s.valid_from,
+    s.valid_to,
+    s.recorded_at,
+    s.active_flag,
+    s.cos_val,
+    s.decay_val,
+    s.age_val,
+    s.score_val
+  FROM scored s
+  ORDER BY s.score_val DESC, s.valid_from DESC, s.chunk_index ASC
   LIMIT v_limit;
 END;
 $$;
@@ -416,7 +447,7 @@ BEGIN
 END;
 $$;
 
--- RPC 4: Atomic policy version cutover (closes prior open range + inserts new version + chunks)
+-- RPC 4: Atomic policy version cutover with optional historical p_recorded_at for seed parity
 CREATE OR REPLACE FUNCTION public.temporag_publish_version(
   p_workspace_id text,
   p_doc_slug text,
@@ -430,7 +461,8 @@ CREATE OR REPLACE FUNCTION public.temporag_publish_version(
   p_body_markdown text,
   p_content_sha256 text,
   p_chunks jsonb,
-  p_is_seeded boolean DEFAULT false
+  p_is_seeded boolean DEFAULT false,
+  p_recorded_at timestamptz DEFAULT NULL
 )
 RETURNS jsonb
 LANGUAGE plpgsql
@@ -447,6 +479,7 @@ DECLARE
   v_closed_label text := NULL;
   v_chunk jsonb;
   v_idx integer := 0;
+  v_recorded timestamptz := COALESCE(p_recorded_at, now());
 BEGIN
   PERFORM set_config('app.workspace_id', p_workspace_id, true);
 
@@ -511,7 +544,7 @@ BEGIN
   ) VALUES (
     v_version_id, v_doc_id, p_workspace_id, p_doc_slug, v_next_num, v_version_label,
     p_title, p_summary, p_change_note, p_author_name, p_body_markdown, p_content_sha256,
-    p_effective_date, NULL, now(), p_is_seeded
+    p_effective_date, NULL, v_recorded, p_is_seeded
   );
 
   FOR v_chunk IN SELECT * FROM jsonb_array_elements(p_chunks)
@@ -535,7 +568,7 @@ BEGIN
       (v_chunk->>'embedding')::extensions.vector(384),
       p_effective_date,
       NULL,
-      now(),
+      v_recorded,
       p_is_seeded
     );
     v_idx := v_idx + 1;
@@ -564,7 +597,8 @@ BEGIN
     'closed_version_id', v_closed_version_id,
     'closed_version_label', v_closed_label,
     'chunk_count', v_idx,
-    'valid_from', p_effective_date
+    'valid_from', p_effective_date,
+    'recorded_at', v_recorded
   );
 END;
 $$;

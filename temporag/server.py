@@ -40,7 +40,12 @@ from temporag.storage import (
     build_store,
     resolve_workspace_id,
 )
-from temporag.temporal import date_in_half_open_range, extract_temporal_anchor, ranges_overlap
+from temporag.temporal import (
+    date_in_half_open_range,
+    extract_temporal_anchor,
+    ranges_overlap,
+    strip_temporal_tokens,
+)
 from temporag.webhook import WebhookValidationError, send_cutover_webhook
 
 _SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]{2,63}$")
@@ -49,6 +54,7 @@ _SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]{2,63}$")
 class QueryRequest(BaseModel):
     question: str = Field(min_length=2, max_length=MAX_QUERY_CHARS)
     as_of_date: date | None = None
+    ignore_text_anchor: bool = False
     compare_naive: bool = True
     compare_date_a: date | None = None
     compare_date_b: date | None = None
@@ -367,11 +373,13 @@ def create_app(
             payload.question,
             scrubber_date=payload.as_of_date,
             today=default_today(),
+            ignore_text_anchor=payload.ignore_text_anchor,
         )
         effective_date = anchor.as_of_date
         known_at_iso = payload.known_at.isoformat() if payload.known_at else None
 
-        query_vec = embed_text(payload.question)
+        semantic_query = strip_temporal_tokens(payload.question)
+        query_vec = embed_text(semantic_query)
 
         active_chunks = store.search_chunks(
             workspace_id=ws,
@@ -447,16 +455,27 @@ def create_app(
             )
 
         sql_preview = (
-            f"SELECT doc_slug, version_label, section_heading, content,\n"
-            f"       {payload.alpha:.2f} * (1 - (embedding <=> $q)) + "
-            f"{1 - payload.alpha:.2f} * exp(-(ln(2)/{payload.half_life_days}) * GREATEST(0, DATE '{effective_date.isoformat()}' - valid_from)) AS score\n"
-            f"FROM public.temporag_chunks\n"
-            f"WHERE workspace_id = '{ws}'\n"
-            f"  AND valid_period @> DATE '{effective_date.isoformat()}'"
+            f"-- Bound parameters: $workspace_id, $as_of_date = '{effective_date.isoformat()}', "
+            f"$alpha = {payload.alpha:.2f}, $half_life = {payload.half_life_days}, $limit = {payload.limit}\n"
+            f"WITH hnsw_candidates AS (\n"
+            f"  SELECT id, doc_slug, version_label, section_heading, content, valid_from, valid_to,\n"
+            f"         (1 - (embedding <=> $query_vec)) AS cosine_sim\n"
+            f"  FROM public.temporag_chunks\n"
+            f"  WHERE workspace_id = $workspace_id\n"
+            f"    AND valid_period @> $as_of_date::date"
         )
         if known_at_iso:
-            sql_preview += f"\n  AND recorded_at <= TIMESTAMPTZ '{known_at_iso}'"
-        sql_preview += f"\nORDER BY score DESC\nLIMIT {payload.limit};"
+            sql_preview += f"\n    AND recorded_at <= $known_at::timestamptz  -- '{known_at_iso}'"
+        sql_preview += (
+            f"\n  ORDER BY embedding <=> $query_vec ASC\n"
+            f"  LIMIT {max(payload.limit * 8, 60)}\n"
+            f")\n"
+            f"SELECT *,\n"
+            f"       $alpha * cosine_sim + (1 - $alpha) * exp(-(ln(2)/$half_life) * GREATEST(0, $as_of_date - valid_from)) AS score\n"
+            f"FROM hnsw_candidates\n"
+            f"ORDER BY score DESC\n"
+            f"LIMIT $limit;"
+        )
 
         store.log_event(
             workspace_id=ws,
@@ -483,6 +502,8 @@ def create_app(
                 "label": anchor.extracted_label,
                 "source": anchor.source,
                 "compare_mode": bool(compare_snapshot),
+                "scrubber_overridden": anchor.scrubber_overridden,
+                "semantic_query": semantic_query,
             },
             "scoring": {
                 "alpha": payload.alpha,
@@ -507,6 +528,12 @@ def create_app(
         doc = _find_doc_entry(timeline, payload.doc_slug)
         if not doc:
             raise HTTPException(status_code=404, detail=f"Policy family '{payload.doc_slug}' not found.")
+
+        if payload.from_version == payload.to_version:
+            raise HTTPException(
+                status_code=400,
+                detail="Select two distinct version labels to compute a clause diff.",
+            )
 
         ver_from = next((v for v in doc["versions"] if v["version_label"] == payload.from_version), None)
         ver_to = next((v for v in doc["versions"] if v["version_label"] == payload.to_version), None)

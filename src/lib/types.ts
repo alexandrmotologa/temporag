@@ -70,6 +70,8 @@ export interface QueryResponse {
     label: string;
     source: string;
     compare_mode: boolean;
+    scrubber_overridden: boolean;
+    semantic_query: string;
   };
   scoring: {
     alpha: number;

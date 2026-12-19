@@ -247,7 +247,15 @@ class SQLiteTemporalStore:
                     f"{latest['version_label']} valid_from ({latest_from.isoformat()})."
                 )
             if latest_to is None:
-                # Close prior open range atomically
+                # Close prior open range atomically after verifying no older interval conflicts
+                for prev in existing[1:]:
+                    p_from = date.fromisoformat(str(prev["valid_from"]))
+                    p_to = date.fromisoformat(str(prev["valid_to"])) if prev["valid_to"] else None
+                    if ranges_overlap(p_from, p_to, effective_date, None):
+                        raise ConflictError(
+                            f"effective_date ({eff_iso}) overlaps historical interval "
+                            f"{prev['version_label']} [{p_from.isoformat()}, {p_to.isoformat() if p_to else 'open'})."
+                        )
                 conn.execute(
                     "UPDATE temporag_versions SET valid_to = ? WHERE id = ?",
                     (eff_iso, latest["id"]),
@@ -258,11 +266,15 @@ class SQLiteTemporalStore:
                 )
                 closed_version_id = str(latest["id"])
                 closed_version_label = str(latest["version_label"])
-            elif ranges_overlap(latest_from, latest_to, effective_date, None):
-                raise ConflictError(
-                    f"effective_date ({eff_iso}) overlaps existing interval "
-                    f"[{latest_from.isoformat()}, {latest_to.isoformat()})."
-                )
+            else:
+                for prev in existing:
+                    p_from = date.fromisoformat(str(prev["valid_from"]))
+                    p_to = date.fromisoformat(str(prev["valid_to"])) if prev["valid_to"] else None
+                    if ranges_overlap(p_from, p_to, effective_date, None):
+                        raise ConflictError(
+                            f"effective_date ({eff_iso}) overlaps existing interval "
+                            f"{prev['version_label']} [{p_from.isoformat()}, {p_to.isoformat() if p_to else 'open'})."
+                        )
 
             next_num = int(latest["version_number"]) + 1
 
@@ -420,8 +432,12 @@ class SQLiteTemporalStore:
 
             vec = json.loads(str(row["embedding_json"]))
             cos = cosine_similarity(query_embedding, vec)
-            decay, age_days = compute_recency_decay(as_of_date, v_from, half_life_days)
-            combined = cos if mode == "naive" else compute_combined_score(cos, decay, alpha)
+            if v_from > as_of_date:
+                decay = 0.0
+                age_days = 0
+            else:
+                decay, age_days = compute_recency_decay(as_of_date, v_from, half_life_days)
+            combined = cos if mode in ("naive", "superseded") else compute_combined_score(cos, decay, alpha)
 
             results.append(
                 {
@@ -650,6 +666,7 @@ class SupabaseTemporalStore:
                             "p_content_sha256": _sha256_text(version["body_markdown"]),
                             "p_chunks": pg_chunks,
                             "p_is_seeded": True,
+                            "p_recorded_at": f"{version['valid_from']}T09:00:00+00:00",
                         },
                         timeout=20.0,
                     )

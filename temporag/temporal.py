@@ -49,6 +49,22 @@ class TemporalAnchor:
     compare_date_b: date | None
     extracted_label: str
     source: str  # "explicit_iso", "quarter", "month_year", "year", "compare", "relative_today", "scrubber"
+    scrubber_overridden: bool = False
+
+
+def strip_temporal_tokens(question: str) -> str:
+    """Remove dates, quarters, years, and compare keywords before semantic embedding."""
+    cleaned = _ISO_DATE_RE.sub(" ", question)
+    cleaned = _MONTH_YEAR_RE.sub(" ", cleaned)
+    cleaned = _QUARTER_RE.sub(" ", cleaned)
+    cleaned = _YEAR_RE.sub(" ", cleaned)
+    cleaned = _COMPARE_KEYWORD_RE.sub(" ", cleaned)
+    cleaned = _CURRENT_KEYWORD_RE.sub(" ", cleaned)
+    cleaned = re.sub(r"\b(?:on|in|as\s+of|from|between|during|at|the)\b", " ", cleaned, flags=re.IGNORECASE)
+    cleaned = re.sub(r"\s+", " ", cleaned).strip(" ,.;:?!")
+    if len(cleaned) < 4:
+        return question.strip()
+    return cleaned
 
 
 def _safe_date(year: int, month: int, day: int) -> date | None:
@@ -114,10 +130,22 @@ def extract_temporal_anchor(
     question: str,
     scrubber_date: date | None = None,
     today: date | None = None,
+    ignore_text_anchor: bool = False,
 ) -> TemporalAnchor:
     """Resolve target date (and optional A vs B compare pair) deterministically."""
     ref_today = today or date.today()
     fallback = scrubber_date or ref_today
+    if ignore_text_anchor:
+        return TemporalAnchor(
+            as_of_date=fallback,
+            compare_mode=False,
+            compare_date_a=None,
+            compare_date_b=None,
+            extracted_label=f"As of {fallback.isoformat()} (scrubber pinned)",
+            source="scrubber",
+            scrubber_overridden=False,
+        )
+
     candidates = _extract_ordered_dates(question, ref_today)
     has_compare = bool(_COMPARE_KEYWORD_RE.search(question))
 
@@ -139,6 +167,7 @@ def extract_temporal_anchor(
             compare_date_b=dt_b,
             extracted_label=f"Compare {dt_a.isoformat()} vs {dt_b.isoformat()}",
             source="compare",
+            scrubber_overridden=(scrubber_date is not None and scrubber_date != dt_b),
         )
 
     non_relative = [item for item in unique if item[1] != "relative_today"]
@@ -151,6 +180,7 @@ def extract_temporal_anchor(
             compare_date_b=None,
             extracted_label=f"As of {dt.isoformat()} ({src.replace('_', ' ')})",
             source=src,
+            scrubber_overridden=(scrubber_date is not None and scrubber_date != dt),
         )
 
     if unique and scrubber_date is None:
@@ -162,6 +192,7 @@ def extract_temporal_anchor(
             compare_date_b=None,
             extracted_label=f"As of {dt.isoformat()} (current)",
             source=src,
+            scrubber_overridden=False,
         )
 
     return TemporalAnchor(
@@ -171,6 +202,7 @@ def extract_temporal_anchor(
         compare_date_b=None,
         extracted_label=f"As of {fallback.isoformat()} (scrubber)",
         source="scrubber",
+        scrubber_overridden=False,
     )
 
 

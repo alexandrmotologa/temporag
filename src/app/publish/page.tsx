@@ -6,13 +6,21 @@ import { ClauseDiffViewer } from "@/components/ClauseDiffViewer";
 import { commitPublish, fetchTimeline, previewPublish } from "@/lib/api";
 import type { PolicyDocument, PublishCommitResponse, PublishPreviewResponse } from "@/lib/types";
 
+function computeNextEffectiveDate(latestValidFrom?: string): string {
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const baseIso = latestValidFrom && latestValidFrom > todayIso ? latestValidFrom : todayIso;
+  const dt = new Date(`${baseIso}T00:00:00Z`);
+  dt.setUTCDate(dt.getUTCDate() + 1);
+  return dt.toISOString().slice(0, 10);
+}
+
 export default function PublishPage() {
   const [docs, setDocs] = useState<PolicyDocument[]>([]);
   const [docSlug, setDocSlug] = useState("api-limits-warranty");
   const [title, setTitle] = useState("API Rate Caps and Hardware Warranty");
   const [category, setCategory] = useState("Product & Hardware");
   const [ownerTeam, setOwnerTeam] = useState("Infrastructure Engineering");
-  const [effectiveDate, setEffectiveDate] = useState("2027-02-01");
+  const [effectiveDate, setEffectiveDate] = useState(() => computeNextEffectiveDate());
   const [authorName, setAuthorName] = useState("");
   const [summary, setSummary] = useState("Raised standard API cap to 1,000 RPM and added 48-month warranty option.");
   const [changeNote, setChangeNote] = useState("Scheduled FY2027 infrastructure capacity expansion.");
@@ -38,6 +46,7 @@ export default function PublishPage() {
           const latest = match.versions[match.versions.length - 1];
           if (latest) {
             setBodyMarkdown(latest.body_markdown);
+            setEffectiveDate(computeNextEffectiveDate(latest.valid_from));
           }
         }
       })
