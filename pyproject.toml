@@ -1,0 +1,24 @@
+[project]
+name = "temporag"
+version = "0.1.0"
+description = "Bi-temporal versioned RAG engine on PostgreSQL daterange (GiST) and pgvector with recency decay scoring and clause diffs."
+requires-python = ">=3.11"
+dependencies = [
+  "fastapi>=0.115.0,<1.0.0",
+  "uvicorn>=0.32.0,<1.0.0",
+  "pydantic>=2.9.0,<2.11.0",
+  "httpx>=0.27.2,<1.0.0",
+  "python-dotenv>=1.0.1,<2.0.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+ignore = ["E501"]
