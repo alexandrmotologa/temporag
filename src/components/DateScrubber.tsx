@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarBlank, Clock } from "@phosphor-icons/react";
+import { Clock } from "@phosphor-icons/react";
 
 const TIMELINE_MIN = "2024-01-01";
 const TIMELINE_MAX = "2027-06-30";
@@ -74,7 +74,6 @@ export function DateScrubber({ value, onChange, onCommit, disabled = false }: Da
         </div>
 
         <label className="flex items-center gap-2 text-xs font-medium text-[var(--ink-muted)]">
-          <CalendarBlank size={15} aria-hidden="true" />
           <span className="sr-only">Exact as-of date</span>
           <input
             type="date"

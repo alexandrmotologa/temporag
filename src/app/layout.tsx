@@ -50,7 +50,7 @@ export default function RootLayout({
               temporag · PostgreSQL daterange [valid_from, valid_to) + GiST + pgvector(384)
             </p>
             <p>
-              Archival Chrono-Ledger · Deterministic fallback active when LLM key is unset
+              Archival Chrono-Ledger. Deterministic verbatim synthesis fallback.
             </p>
           </div>
         </footer>

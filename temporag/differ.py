@@ -40,8 +40,8 @@ def compute_clause_diff(
     to_label: str = "v2",
 ) -> dict[str, Any]:
     """Return structured line and inline token diffs between two markdown policy versions."""
-    old_lines = old_markdown.replace("\r\n", "\n").split("\n")
-    new_lines = new_markdown.replace("\r\n", "\n").split("\n")
+    old_lines = old_markdown.replace("\r\n", "\n").strip().split("\n")
+    new_lines = new_markdown.replace("\r\n", "\n").strip().split("\n")
 
     matcher = difflib.SequenceMatcher(a=old_lines, b=new_lines, autojunk=False)
     rows: list[dict[str, Any]] = []
