@@ -1,4 +1,4 @@
--- temporag isolated schema for Supabase Postgres (testeazycode-apps)
+-- temporag isolated schema for Supabase Postgres
 -- Enforces bi-temporal daterange exclusion via btree_gist, pgvector HNSW search,
 -- strict workspace-scoped fail-closed Row-Level Security (RLS), and zero SECURITY DEFINER functions.
 

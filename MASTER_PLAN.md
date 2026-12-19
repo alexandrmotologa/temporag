@@ -2,7 +2,7 @@
 
 > Bi-temporal versioned RAG and PostgreSQL `daterange` (GiST) + `pgvector` time-travel retrieval engine with recency decay scoring and policy diff verification.
 > Target positioning: Applied AI Engineer, Data Versioning and RAG Systems Architect, Full-Stack Python + Next.js Developer.
-> Ecosystem synergy: Solves time-dependent knowledge retrieval ("what was valid on date X?", suppressing expired price lists and policies) with 0% functional overlap across existing `B:\workgit` projects.
+> Ecosystem synergy: Solves time-dependent knowledge retrieval ("what was valid on date X?", suppressing expired price lists and policies) alongside related public retrieval and versioning repositories.
 
 ## 1. Executive Summary and Strategic Positioning
 
@@ -12,23 +12,22 @@ When an enterprise product aggregates live company documentation, pricing sheets
 2. **Inability to answer point-in-time (`as-of`) audits:** Simply overwriting old documents breaks legal, HR, and finance audits that legitimately ask *"What refund or travel policy was in effect on March 15, 2025 when invoice #402 was signed?"*
 3. **Missing version diff visibility:** Users cannot tell which clauses changed between `v1 (2024)`, `v2 (2025)`, and `v3 (2026)` inside a retrieved answer.
 
-### 1.2 Ecosystem Audit Across `B:\workgit` (0% Overlap)
-Before writing application code, all related repositories in `B:\workgit` were inspected directly via their `README.md` and `MASTER_PLAN.md` specifications:
+### 1.2 Ecosystem Positioning Across Related Repositories
+Each public companion repository handles a separate retrieval, data, or diff workflow:
 
 | Existing Project | Primary Responsibility | Difference vs `temporag` |
 | --- | --- | --- |
-| `vectorsync` | Incremental CDC pipeline using SHA-256 content-hash delta detection to skip re-embedding unchanged rows | No bi-temporal `daterange` SQL retrieval, no `as-of` scrubber, no clause diffing |
-| `ragdoctor` | Static knowledge-rot auditor (contradiction detection, dead-chunk coverage, A/B chunking simulator) | Audits static snapshots; does not enforce non-overlapping valid-time intervals at query or publish time |
-| `chunkcraft` | Chunking benchmark and embedding evaluation studio | Measures chunk boundaries and embedding recall; no policy versioning or time-travel queries |
-| `tenantrag` | Multi-tenant RAG gateway with Postgres RLS, `pgvector` HNSW, and `tsvector` GIN RRF | Isolates tenants; does not filter by `valid_period @> target_date` or compute recency decay |
-| `sqlrag` | Dual-plane AST-verified read-only SQL + entity-scoped `pgvector` RAG | Routes structured SQL vs document chunks; no bi-temporal version cutover or line diffs |
-| `ragfuzz` | Adversarial fuzzer and stress tester for RAG pipelines | Security/robustness fuzzing; no temporal policy archive |
-| `membench` | Long-horizon agent memory stress benchmarker | Benchmarks external agent memory frameworks rather than enterprise document versioning |
-| `agentmem` | Hierarchical agent memory engine with entity knowledge graph | Conversational agent memory; not formal immutable policy ledgers with GiST exclusion constraints |
-| `chronos-engine` | Java 21 distributed delayed task and scheduling engine | Job/task scheduling on timing wheels; unrelated to RAG retrieval |
-| `contracthub` | Schema Registry for Protobuf, Avro, OpenAPI, JSON Schema, GraphQL | API/event schema compatibility linting; not natural-language policy retrieval |
-| `snapdiff` | Visual regression testing with WebAssembly pixel diffing | Screenshot pixel diffs; not versioned text/clause diffs |
-| `temporag` (this project) | Bi-temporal document RAG on PostgreSQL `daterange` (`GiST` exclusion) + `pgvector` with `as-of` queries, exponential recency decay, superseded-chunk suppression, atomic version cutover, and deterministic clause diffs | 0% functional overlap |
+| [vectorsync](https://github.com/alexandrmotologa/vectorsync) | Incremental CDC pipeline using SHA-256 content-hash delta detection to skip re-embedding unchanged rows | No bi-temporal `daterange` SQL retrieval, no `as-of` scrubber, no clause diffing |
+| [ragdoctor](https://github.com/alexandrmotologa/ragdoctor) | Static knowledge-rot auditor (contradiction detection, dead-chunk coverage, A/B chunking simulator) | Audits static snapshots; does not enforce non-overlapping valid-time intervals at query or publish time |
+| [chunkcraft](https://github.com/alexandrmotologa/chunkcraft) | Chunking benchmark and embedding evaluation studio | Measures chunk boundaries and embedding recall; no policy versioning or time-travel queries |
+| [tenantrag](https://github.com/alexandrmotologa/tenantrag) | Multi-tenant RAG gateway with Postgres RLS, `pgvector` HNSW, and `tsvector` GIN RRF | Isolates tenants; does not filter by `valid_period @> target_date` or compute recency decay |
+| [sqlrag](https://github.com/alexandrmotologa/sqlrag) | Dual-plane AST-verified read-only SQL + entity-scoped `pgvector` RAG | Routes structured SQL vs document chunks; no bi-temporal version cutover or line diffs |
+| [ragfuzz](https://github.com/alexandrmotologa/ragfuzz) | Adversarial fuzzer and stress tester for RAG pipelines | Security/robustness fuzzing; no temporal policy archive |
+| [agentmem](https://github.com/alexandrmotologa/agentmem) | Hierarchical agent memory engine with entity knowledge graph | Conversational agent memory; not formal immutable policy ledgers with GiST exclusion constraints |
+| [chronos-engine](https://github.com/alexandrmotologa/chronos-engine) | Java 21 distributed delayed task and scheduling engine | Job/task scheduling on timing wheels; unrelated to RAG retrieval |
+| [contracthub](https://github.com/alexandrmotologa/contracthub) | Schema Registry for Protobuf, Avro, OpenAPI, JSON Schema, GraphQL | API/event schema compatibility linting; not natural-language policy retrieval |
+| [snapdiff](https://github.com/alexandrmotologa/snapdiff) | Visual regression testing with WebAssembly pixel diffing | Screenshot pixel diffs; not versioned text/clause diffs |
+| `temporag` (this project) | Bi-temporal document RAG on PostgreSQL `daterange` (`GiST` exclusion) + `pgvector` with `as-of` queries, exponential recency decay, superseded-chunk suppression, atomic version cutover, and deterministic clause diffs | Dedicated temporal policy retrieval |
 
 ### 1.3 Why `daterange` Instead of `tstzrange` for Valid Time
 Policy effective dates, SLA addendums, pricing sheets, and HR handbooks take effect on calendar dates (`2025-03-15`). Using PostgreSQL `daterange` with half-open bounds `[valid_from, valid_to)` enforces exact calendar-day containment (`valid_period @> target_date::date`) without timezone boundary drift, while storing `recorded_at timestamptz` supplies the second axis (**transaction time**) for true bi-temporal auditing ("what did the system believe was valid on date X, as recorded by timestamp Y?").
@@ -143,13 +142,13 @@ with default `alpha = 0.80` (configurable `0.50..0.95`) and `lambda = ln(2) / ha
 
 ### 5.2 Hybrid Vercel Deployment and Persistence
 - **Vercel Deployment:** Root Next.js (`src/app/`) frontend + Python 3.12 FastAPI serverless routes (`api/index.py` + `vercel.json` routing `/api/:path*` to `/api/index.py?__vercel_path=/api/:path*`; local dev rewrite in `next.config.ts`).
-- **Supabase Persistence:** Isolated `temporag_*` tables in `testeazycode` (`testeazycode-apps` / `sudzuehzbxdtnhyhgrxn`) using `daterange` + `btree_gist` GiST exclusion constraint + `pgvector` (`vector(384)`) HNSW index + RLS.
+- **Supabase Persistence:** Isolated `temporag_*` tables in Supabase Postgres using `daterange` + `btree_gist` GiST exclusion constraint + `pgvector` (`vector(384)`) HNSW index + RLS.
 - **Responsive and WCAG 2.1 AA:** Verified across `320px`, `375px`, `768px`, `1024px`, `1440px`, and `1920px` with `0` horizontal overflow and `accesslumens` (`0` Critical/Serious findings).
 
 ## 6. Directory Structure
 
 ```text
-B:\workgit\temporag\
+temporag/
 ├── api/
 │   └── index.py                             # Vercel Python FastAPI ASGI entrypoint
 ├── temporag/
@@ -187,9 +186,9 @@ B:\workgit\temporag\
 ## 7. Implementation and Verification Roadmap
 
 1. **Phase 1: Ecosystem Audit, Documentation and GitHub Setup**
-   - Document `B:\workgit` 0% overlap audit, refine `MASTER_PLAN.md`, write `docs/`, `README.md`, `LICENSE`, `.env.example`, and create public GitHub repository with About and topics.
+   - Document ecosystem positioning, refine `MASTER_PLAN.md`, write `docs/`, `README.md`, `LICENSE`, `.env.example`, and create public GitHub repository with About and topics.
 2. **Phase 2: Supabase `daterange + GiST + pgvector` Schema**
-   - Create isolated `temporag_*` tables with `btree_gist` exclusion constraint, `pgvector` HNSW index, RLS, and RPC functions (`temporag_search_chunks`, `temporag_publish_version`, `temporag_consume_rate_limit`) in `testeazycode`.
+   - Create isolated `temporag_*` tables with `btree_gist` exclusion constraint, `pgvector` HNSW index, RLS, and RPC functions (`temporag_search_chunks`, `temporag_publish_version`, `temporag_consume_rate_limit`) in Supabase Postgres.
 3. **Phase 3: Python Bi-Temporal Engine and FastAPI Routes (`temporag/`, `api/`, `tests/`)**
    - Implement embeddings, anchor extraction, decay scoring, clause diffing, anti-SSRF webhook, dual Supabase + SQLite WAL storage, Gemini/deterministic synthesizer, and FastAPI endpoints with full `pytest` suite.
 4. **Phase 4: Next.js Archival Chrono-Ledger UI (`src/`)**
@@ -197,4 +196,4 @@ B:\workgit\temporag\
 5. **Phase 5: Automated QA, Vercel Live Deployment and Accessibility Audit**
    - Verify `pytest`, `ruff`, `tsc --noEmit`, `eslint .`, `next build`, deploy to Vercel, verify live endpoints, run 6-viewport responsive check + `accesslumens` audit, and commit/push.
 6. **Phase 6 (Deferred per request): Visual Media and Portfolio Sync**
-   - Logo, screenshots, demo GIF (`docs/images/temporag_demo.gif`), `mtlg-site` + `mtlglabs-space` sync, and social broadcast are intentionally deferred to the final stage.
+   - Logo, screenshots, and demo GIF (`docs/images/temporag_demo.gif`) are intentionally deferred to the final stage.
