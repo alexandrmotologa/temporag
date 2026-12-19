@@ -168,8 +168,8 @@ export default function TimelinePage() {
                               isOpen
                                 ? "bg-[var(--sage)] text-[var(--surface)]"
                                 : idx % 2 === 0
-                                  ? "bg-[var(--amber)]/85 text-[var(--surface)]"
-                                  : "bg-[#d97706] text-[var(--surface)]",
+                                  ? "bg-[#92400e] text-[var(--surface)]"
+                                  : "bg-[#b45309] text-[var(--surface)]",
                             ].join(" ")}
                           >
                             <span className="truncate">{ver.version_label}</span>

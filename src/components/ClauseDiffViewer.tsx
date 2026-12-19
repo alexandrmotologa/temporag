@@ -131,7 +131,9 @@ export function ClauseDiffViewer({ docSlug, diff, compact = false }: ClauseDiffV
               <tr className="border-b border-[var(--border)] bg-[var(--paper-subtle)] text-[11px] text-[var(--ink-faint)]">
                 <th className="w-10 px-2 py-1.5 text-right font-normal">Old</th>
                 <th className="w-10 px-2 py-1.5 text-right font-normal">New</th>
-                <th className="w-6 px-1 py-1.5 text-center font-normal" aria-label="Change symbol" />
+                <th className="w-6 px-1 py-1.5 text-center font-normal">
+                  <span className="sr-only">Change</span>
+                </th>
                 <th className="px-3 py-1.5 font-normal">Clause Text</th>
               </tr>
             </thead>

@@ -181,7 +181,7 @@ export default function PublishPage() {
               onChange={(e) => {
                 if (e.target.value) handleSelectExisting(e.target.value);
               }}
-              className="w-full rounded-md border border-[var(--border-strong)] bg-[var(--paper)] px-3 py-2 text-sm text-[var(--ink)]"
+              className="w-full rounded-md border border-[var(--border-control)] bg-[var(--paper)] px-3 py-2 text-sm text-[var(--ink)]"
             >
               {docs.map((d) => (
                 <option key={d.doc_slug} value={d.doc_slug}>
@@ -199,7 +199,7 @@ export default function PublishPage() {
               required
               value={effectiveDate}
               onChange={(e) => setEffectiveDate(e.target.value)}
-              className="w-full rounded-md border border-[var(--border-strong)] bg-[var(--paper)] px-3 py-2 font-mono text-sm tabular-nums text-[var(--ink)]"
+              className="w-full rounded-md border border-[var(--border-control)] bg-[var(--paper)] px-3 py-2 font-mono text-sm tabular-nums text-[var(--ink)]"
             />
           </label>
 
@@ -211,7 +211,7 @@ export default function PublishPage() {
               value={docSlug}
               onChange={(e) => setDocSlug(e.target.value.toLowerCase())}
               placeholder="enterprise-sla"
-              className="w-full rounded-md border border-[var(--border-strong)] bg-[var(--paper)] px-3 py-2 font-mono text-sm text-[var(--ink)]"
+              className="w-full rounded-md border border-[var(--border-control)] bg-[var(--paper)] px-3 py-2 font-mono text-sm text-[var(--ink)]"
             />
           </label>
 
@@ -222,7 +222,7 @@ export default function PublishPage() {
               required
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              className="w-full rounded-md border border-[var(--border-strong)] bg-[var(--paper)] px-3 py-2 text-sm text-[var(--ink)]"
+              className="w-full rounded-md border border-[var(--border-control)] bg-[var(--paper)] px-3 py-2 text-sm text-[var(--ink)]"
             />
           </label>
 
@@ -233,7 +233,7 @@ export default function PublishPage() {
               required
               value={category}
               onChange={(e) => setCategory(e.target.value)}
-              className="w-full rounded-md border border-[var(--border-strong)] bg-[var(--paper)] px-3 py-2 text-sm text-[var(--ink)]"
+              className="w-full rounded-md border border-[var(--border-control)] bg-[var(--paper)] px-3 py-2 text-sm text-[var(--ink)]"
             />
           </label>
 
@@ -244,7 +244,7 @@ export default function PublishPage() {
               required
               value={ownerTeam}
               onChange={(e) => setOwnerTeam(e.target.value)}
-              className="w-full rounded-md border border-[var(--border-strong)] bg-[var(--paper)] px-3 py-2 text-sm text-[var(--ink)]"
+              className="w-full rounded-md border border-[var(--border-control)] bg-[var(--paper)] px-3 py-2 text-sm text-[var(--ink)]"
             />
           </label>
         </div>
@@ -257,7 +257,7 @@ export default function PublishPage() {
               maxLength={280}
               value={summary}
               onChange={(e) => setSummary(e.target.value)}
-              className="w-full rounded-md border border-[var(--border-strong)] bg-[var(--paper)] px-3 py-2 text-sm text-[var(--ink)]"
+              className="w-full rounded-md border border-[var(--border-control)] bg-[var(--paper)] px-3 py-2 text-sm text-[var(--ink)]"
             />
           </label>
 
@@ -268,7 +268,7 @@ export default function PublishPage() {
               maxLength={500}
               value={changeNote}
               onChange={(e) => setChangeNote(e.target.value)}
-              className="w-full rounded-md border border-[var(--border-strong)] bg-[var(--paper)] px-3 py-2 text-sm text-[var(--ink)]"
+              className="w-full rounded-md border border-[var(--border-control)] bg-[var(--paper)] px-3 py-2 text-sm text-[var(--ink)]"
             />
           </label>
         </div>
@@ -281,7 +281,7 @@ export default function PublishPage() {
             maxLength={20000}
             value={bodyMarkdown}
             onChange={(e) => setBodyMarkdown(e.target.value)}
-            className="w-full rounded-md border border-[var(--border-strong)] bg-[var(--paper)] p-3 font-mono text-xs leading-relaxed text-[var(--ink)]"
+            className="w-full rounded-md border border-[var(--border-control)] bg-[var(--paper)] p-3 font-mono text-xs leading-relaxed text-[var(--ink)]"
           />
         </label>
 
@@ -352,7 +352,7 @@ export default function PublishPage() {
                     value={authorName}
                     onChange={(e) => setAuthorName(e.target.value)}
                     placeholder="e.g. Alexandr Motologa"
-                    className="w-full rounded-md border border-[var(--border-strong)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--ink)]"
+                    className="w-full rounded-md border border-[var(--border-control)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--ink)]"
                   />
                 </label>
 
