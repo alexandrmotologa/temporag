@@ -1,0 +1,119 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <linearGradient id="activeCyan" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#00f5ff" />
+      <stop offset="100%" stop-color="#0284c7" />
+    </linearGradient>
+    <linearGradient id="historyAmber" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fbbf24" />
+      <stop offset="100%" stop-color="#d97706" />
+    </linearGradient>
+    <linearGradient id="shellSlate" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#334155" />
+      <stop offset="50%" stop-color="#1e293b" />
+      <stop offset="100%" stop-color="#0f172a" />
+    </linearGradient>
+    <linearGradient id="shellMid" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#475569" />
+      <stop offset="100%" stop-color="#1e293b" />
+    </linearGradient>
+  </defs>
+
+  <!-- 1. Luxury White Squircle Container -->
+  <rect x="16" y="16" width="992" height="992" rx="220" ry="220" fill="#ffffff" stroke="#e2e8f0" stroke-width="6" />
+
+  <!-- 2. Massive Hexagonal Gateway Frame -->
+  <polygon points="512.0,94.0 874.0,303.0 874.0,721.0 512.0,930.0 150.0,721.0 150.0,303.0" fill="none" stroke="#0f172a" stroke-width="38" stroke-linejoin="round" />
+  <polygon points="512.0,136.0 837.6,324.0 837.6,700.0 512.0,888.0 186.4,700.0 186.4,324.0" fill="none" stroke="#00f5ff" stroke-width="4" stroke-dasharray="16 14" opacity="0.42" stroke-linejoin="round" />
+
+  <!-- 3. Chronos Tortoise (Watertight solid base silhouette first) -->
+  <g transform="translate(512, 514) scale(0.90)">
+    <!-- Solid watertight backing silhouette prevents any vertex leaks -->
+    <path d="M 0 -296
+             L 46 -264 L 62 -214 L 46 -170 L 82 -176
+             L 156 -228 L 222 -224 L 244 -176 L 208 -108 L 194 -84
+             L 234 -12 L 246 72 L 224 148
+             L 254 202 L 236 252 L 178 262 L 122 212
+             L 56 244 L 20 248 L 0 284 L -20 248 L -56 244
+             L -122 212 L -178 262 L -236 252 L -254 202 L -224 148
+             L -246 72 L -234 -12 L -194 -84 L -208 -108
+             L -244 -176 L -222 -224 L -156 -228 L -82 -176
+             L -46 -170 L -62 -214 L -46 -264 Z"
+          fill="#0b0f19" />
+
+    <!-- Head (alert, angular tortoise profile pointing upward into active epoch) -->
+    <polygon points="0,-294 42,-260 56,-214 0,-182" fill="#334155" />
+    <polygon points="0,-294 -42,-260 -56,-214 0,-182" fill="#1e293b" />
+    <polygon points="0,-244 26,-222 0,-168 -26,-222" fill="#475569" />
+    <polygon points="-44,-214 0,-182 44,-214 36,-156 -36,-156" fill="#0f172a" />
+    <!-- Sharp almond eyes (focused amber/cyan alert gaze) -->
+    <polygon points="22,-252 40,-242 36,-228 18,-238" fill="url(#activeCyan)" />
+    <polygon points="-22,-252 -40,-242 -36,-228 -18,-238" fill="url(#activeCyan)" />
+
+    <!-- Front Flippers / Legs -->
+    <polygon points="74,-166 154,-222 216,-218 192,-160 128,-128" fill="#334155" />
+    <polygon points="216,-218 238,-174 202,-112 162,-120 192,-160" fill="#1e293b" />
+    <polygon points="154,-222 184,-220 166,-188 134,-196" fill="#475569" />
+
+    <polygon points="-74,-166 -154,-222 -216,-218 -192,-160 -128,-128" fill="#1e293b" />
+    <polygon points="-216,-218 -238,-174 -202,-112 -162,-120 -192,-160" fill="#0f172a" />
+    <polygon points="-154,-222 -184,-220 -166,-188 -134,-196" fill="#334155" />
+
+    <!-- Rear Flippers / Legs -->
+    <polygon points="118,194 176,254 228,244 244,198 198,142" fill="#1e293b" />
+    <polygon points="176,254 228,244 214,200 164,192" fill="#334155" />
+
+    <polygon points="-118,194 -176,254 -228,244 -244,198 -198,142" fill="#0f172a" />
+    <polygon points="-176,254 -228,244 -214,200 -164,192" fill="#1e293b" />
+
+    <!-- Tail -->
+    <polygon points="-20,242 0,282 20,242 0,224" fill="#334155" />
+
+    <!-- Outer Carapace Rim (shielded bi-temporal boundary) -->
+    <polygon points="0,-182 108,-156 186,-88 228,-6 238,76 210,152 132,208 48,236 -48,236 -132,208 -210,152 -238,76 -228,-6 -186,-88 -108,-156"
+             fill="url(#shellSlate)" stroke="#0b0f19" stroke-width="8" stroke-linejoin="round" />
+
+    <!-- Inner Marginal Scute Facets (Light top-left, shadow bottom-right) -->
+    <polygon points="0,-168 96,-144 64,-82 0,-102" fill="#475569" />
+    <polygon points="0,-168 -96,-144 -64,-82 0,-102" fill="#334155" />
+
+    <polygon points="96,-144 170,-82 132,-38 64,-82" fill="#334155" />
+    <polygon points="-96,-144 -170,-82 -132,-38 -64,-82" fill="#1e293b" />
+
+    <polygon points="170,-82 212,-4 152,20 132,-38" fill="#1e293b" />
+    <polygon points="-170,-82 -212,-4 -152,20 -132,-38" fill="#0f172a" />
+
+    <polygon points="212,-4 220,76 156,82 152,20" fill="#334155" />
+    <polygon points="-212,-4 -220,76 -156,82 -152,20" fill="#1e293b" />
+
+    <polygon points="220,76 192,144 128,138 156,82" fill="#1e293b" />
+    <polygon points="-220,76 -192,144 -128,138 -156,82" fill="#0f172a" />
+
+    <polygon points="192,144 122,196 86,158 128,138" fill="#0f172a" />
+    <polygon points="-192,144 -122,196 -86,158 -128,138" fill="#1e293b" />
+
+    <polygon points="122,196 0,222 0,178 86,158" fill="#1e293b" />
+    <polygon points="-122,196 0,222 0,178 -86,158" fill="#0f172a" />
+
+    <!-- Central Epoch Scutes: 3 stacked non-overlapping hexagonal strata (v1 -> v2 -> v3) -->
+    <!-- v1 (bottom/historical stratum - warm amber edge) -->
+    <polygon points="-76,88 0,68 76,88 76,144 0,172 -76,144" fill="#1e293b" stroke="#0b0f19" stroke-width="6" stroke-linejoin="round" />
+    <polygon points="-66,94 0,76 66,94 66,136 0,160 -66,136" fill="url(#historyAmber)" opacity="0.92" />
+    <polygon points="0,76 66,94 66,136 0,160" fill="#b45309" opacity="0.45" />
+
+    <!-- v2 (middle stratum - steel slate) -->
+    <polygon points="-112,-14 0,-42 112,-14 112,54 0,84 -112,54" fill="#0f172a" stroke="#0b0f19" stroke-width="6" stroke-linejoin="round" />
+    <polygon points="-100,-8 0,-32 100,-8 100,46 0,72 -100,46" fill="url(#shellMid)" />
+    <polygon points="0,-32 100,-8 100,46 0,72" fill="#0f172a" opacity="0.38" />
+
+    <!-- v3 (active upper stratum - electric cyan facet) -->
+    <polygon points="-64,-84 0,-116 64,-84 64,-22 0,8 -64,-22" fill="#0f172a" stroke="#0b0f19" stroke-width="6" stroke-linejoin="round" />
+    <polygon points="-54,-78 0,-106 54,-78 54,-28 0,-2 -54,-28" fill="url(#activeCyan)" />
+    <polygon points="0,-106 54,-78 54,-28 0,-2" fill="#0369a1" opacity="0.42" />
+
+    <!-- Clean geometric meridian line separating active & superseded intervals -->
+    <line x1="-112" y1="6" x2="-64" y2="-22" stroke="#00f5ff" stroke-width="4" opacity="0.7" />
+    <line x1="112" y1="6" x2="64" y2="-22" stroke="#00f5ff" stroke-width="4" opacity="0.7" />
+  </g>
+</svg>
